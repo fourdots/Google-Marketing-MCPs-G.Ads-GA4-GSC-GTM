@@ -1,21 +1,21 @@
 {
   "mcpServers": {
     "google_ads": {
-      "command": "/path/to/google-ads/.venv/bin/python3",
+      "command": "/path/to/google-marketing-mcps/google-ads/.venv/bin/python3",
       "args": ["-m", "ads_mcp.stdio"],
       "env": {
-        "GOOGLE_ADS_CREDENTIALS": "/path/to/google-ads/google-ads.yaml"
+        "GOOGLE_ADS_CREDENTIALS": "/path/to/google-marketing-mcps/google-ads/google-ads.yaml"
       }
     },
     "ga4": {
-      "command": "/path/to/ga4/.venv/bin/python3",
+      "command": "/path/to/google-marketing-mcps/ga4/.venv/bin/python3",
       "args": ["-m", "analytics_mcp.server"]
     },
     "gsc": {
       "command": "python3",
-      "args": ["/path/to/gsc/gsc_server.py"],
+      "args": ["/path/to/google-marketing-mcps/gsc/gsc_server.py"],
       "env": {
-        "GSC_OAUTH_CLIENT_SECRETS_FILE": "/path/to/gsc/client_secrets.json"
+        "GSC_OAUTH_CLIENT_SECRETS_FILE": "/path/to/google-marketing-mcps/gsc/client_secrets.json"
       }
     },
     "gtm": {

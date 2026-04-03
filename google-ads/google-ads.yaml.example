@@ -1,0 +1,10 @@
+# Google Ads API credentials
+# Copy this file to google-ads.yaml and fill in your values.
+# See README.md for how to obtain each credential.
+
+client_id: YOUR_OAUTH_CLIENT_ID.apps.googleusercontent.com
+client_secret: YOUR_OAUTH_CLIENT_SECRET
+refresh_token: YOUR_OAUTH_REFRESH_TOKEN
+developer_token: YOUR_DEVELOPER_TOKEN
+login_customer_id: "YOUR_MCC_CUSTOMER_ID"
+use_proto_plus: True

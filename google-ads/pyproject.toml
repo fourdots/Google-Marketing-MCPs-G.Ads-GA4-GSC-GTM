@@ -1,0 +1,70 @@
+[project]
+name = "google-ads-mcp-write"
+version = "1.0.0"
+description = "Full read/write MCP server for Google Ads API — 41 tools for complete campaign management."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+    { name = "Du, Meng", email = "mengd@google.com" },
+    { name = "Chang, Hugo", email = "hugochang@google.com" },
+    { name = "Haozhou Shen", email = "haozhoushen@google.com" },
+    { name = "Radomir Basta" },
+]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["google-ads", "api", "mcp", "gemini", "llm", "claude", "campaign-management"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    "fastmcp>=2.12.3",
+    "google-ads==28.0.0",
+    "httpx[http2]>=0.28.1",
+    "mcp>=1.14.1",
+    "pyyaml>=6.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pyink>=24.10.1",
+    "pylint>=3.3.7",
+    "pytest>=8.3.2",
+    "pytest-mock>=3.12.0",
+    "pytest-asyncio>=1.1.0",
+    "mcp[cli]>=1.14.1",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/fourdots/google-ads-mcp-write"
+"Repository" = "https://github.com/fourdots/google-ads-mcp-write"
+"Issue Tracker" = "https://github.com/fourdots/google-ads-mcp-write/issues"
+"Original" = "https://github.com/google-marketing-solutions/google_ads_mcp"
+
+[project.scripts]
+run-mcp-server = "ads_mcp.server:main"
+run-mcp-server-stdio = "ads_mcp.stdio:main"
+
+[tool.pyink]
+# Formatting configuration to follow Google style-guide
+pyink-indentation = 2
+pyink-use-majority-quotes = true
+line-length = 79
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.uv]
+package = true
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.package-data]
+"ads_mcp" = ["**/*.md", "**/*.yaml", "**/.gitkeep"]
