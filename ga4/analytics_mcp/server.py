@@ -32,6 +32,7 @@ from analytics_mcp.tools.admin import key_events  # noqa: F401
 from analytics_mcp.tools.admin import property_settings  # noqa: F401
 from analytics_mcp.tools.reporting import realtime  # noqa: F401
 from analytics_mcp.tools.reporting import core  # noqa: F401
+from analytics_mcp.tools.reporting import presets  # noqa: F401
 
 
 def run_server() -> None:

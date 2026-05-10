@@ -156,18 +156,29 @@ mcp.add_tool(
 
 
 def _update_audience_description() -> str:
-    return """Updates an existing audience.
+    return """Updates the mutable fields of an existing audience.
 
 Args:
     audience_resource_name: Full resource name (e.g., 'properties/123/audiences/456').
         Get this from list_audiences.
     display_name: New display name (optional).
-    description: New description (optional).
-    membership_duration_days: New membership duration in days (optional, 1-540).
-    filter_clauses: New filter clauses (optional). Same format as create_audience.
-    ads_personalization_enabled: Whether to use for ads personalization (optional).
+    description: New description (optional, ~50 char max).
+    event_trigger: New event trigger dict (optional). Logs an event when users
+        join/renew the audience. Example:
+        {"event_name": "audience_joined_vip", "log_condition": "AUDIENCE_JOINED"}
+        Pass an empty dict {} to clear an existing trigger (subject to API behavior).
 
 Only provided fields are updated. Omitted fields remain unchanged.
+
+IMMUTABLE FIELDS — CANNOT BE UPDATED via this tool (API will reject):
+    - filter_clauses (audience membership criteria)
+    - membership_duration_days
+    - exclusion_duration_mode
+    - ads_personalization_enabled (output-only on the resource)
+
+To change any of those, the audience must be recreated:
+    1. archive_audience(old_resource_name)
+    2. create_audience(...) with the new configuration
 """
 
 
@@ -175,9 +186,7 @@ async def update_audience(
     audience_resource_name: str,
     display_name: Optional[str] = None,
     description: Optional[str] = None,
-    membership_duration_days: Optional[int] = None,
-    filter_clauses: Optional[List[Dict[str, Any]]] = None,
-    ads_personalization_enabled: Optional[bool] = None,
+    event_trigger: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     audience_dict: Dict[str, Any] = {"name": audience_resource_name}
     update_fields = []
@@ -188,15 +197,9 @@ async def update_audience(
     if description is not None:
         audience_dict["description"] = description
         update_fields.append("description")
-    if membership_duration_days is not None:
-        audience_dict["membership_duration_days"] = membership_duration_days
-        update_fields.append("membership_duration_days")
-    if filter_clauses is not None:
-        audience_dict["filter_clauses"] = filter_clauses
-        update_fields.append("filter_clauses")
-    if ads_personalization_enabled is not None:
-        audience_dict["ads_personalization_enabled"] = ads_personalization_enabled
-        update_fields.append("ads_personalization_enabled")
+    if event_trigger is not None:
+        audience_dict["event_trigger"] = event_trigger
+        update_fields.append("event_trigger")
 
     if not update_fields:
         raise ValueError("At least one field must be provided to update.")
