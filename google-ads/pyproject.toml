@@ -24,7 +24,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastmcp>=2.12.3",
+    "fastmcp>=3.2.0",
     "google-ads==28.0.0",
     "httpx[http2]>=0.28.1",
     "mcp>=1.14.1",
@@ -35,7 +35,7 @@ dependencies = [
 dev = [
     "pyink>=24.10.1",
     "pylint>=3.3.7",
-    "pytest>=8.3.2",
+    "pytest>=9.0.3",
     "pytest-mock>=3.12.0",
     "pytest-asyncio>=1.1.0",
     "mcp[cli]>=1.14.1",
