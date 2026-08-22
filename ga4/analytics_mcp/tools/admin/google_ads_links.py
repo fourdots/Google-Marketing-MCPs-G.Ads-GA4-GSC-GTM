@@ -42,7 +42,7 @@ async def create_google_ads_link(
     Args:
         property_id: The GA4 property ID (number or "properties/X").
         google_ads_customer_id: The Google Ads customer ID
-            (digits only, e.g. "1353682886").
+            (digits only, e.g. "1234567890").
         ads_personalization_enabled: If True, GA4 audience lists
             and events will be published to Google Ads for
             personalization. Default: True.

@@ -1,6 +1,9 @@
 # Credentials - NEVER commit
 client_secrets.json
 google-ads.yaml
+google-ads-*.yaml
+!google-ads.yaml.example
+*.zip
 token.json
 service_account_credentials.json
 *.p12

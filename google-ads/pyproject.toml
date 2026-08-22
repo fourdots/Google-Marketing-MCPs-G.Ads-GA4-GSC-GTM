@@ -1,7 +1,7 @@
 [project]
 name = "google-ads-mcp-write"
 version = "1.0.0"
-description = "Full read/write MCP server for Google Ads API — 41 tools for complete campaign management."
+description = "Full read/write MCP server for Google Ads API — 72 tools for complete campaign management."
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [

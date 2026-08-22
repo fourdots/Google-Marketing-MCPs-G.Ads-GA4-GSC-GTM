@@ -18,7 +18,11 @@ from typing import Any
 
 from ads_mcp.coordinator import mcp_server as mcp
 from ads_mcp.tools.api import get_ads_client
-from ads_mcp.tools._helpers import execute_mutation
+from ads_mcp.tools._helpers import (
+    execute_mutation,
+    merge_target_restrictions,
+    set_login_customer_id,
+)
 
 
 @mcp.tool()
@@ -174,3 +178,115 @@ def set_ad_group_audience(
       customer_id, [op], login_customer_id,
   )
   return {"resource_name": resource_names[0]}
+
+
+@mcp.tool()
+def update_ad_group_targeting_setting(
+    customer_id: str,
+    ad_group_id: str,
+    targeting_dimension: str,
+    bid_only: bool,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Flips an ad group dimension between Observation and Targeting.
+
+  `bid_only=True` is Observation: the audience (or other dimension)
+  only adjusts bids and does NOT restrict who sees the ads.
+  `bid_only=False` is Targeting: delivery is restricted.
+
+  An audience attached in Targeting mode by mistake leaves the ad
+  group ENABLED while quietly starving it of impressions. Check the
+  current mode before attaching anything with `set_ad_group_audience`.
+
+  Other dimensions already configured on the ad group are preserved.
+
+  Read current state with:
+    SELECT ad_group.id, ad_group.name,
+           ad_group.targeting_setting.target_restrictions
+    FROM ad_group WHERE ad_group.status != 'REMOVED'
+
+  Args:
+      customer_id: The customer ID (digits only).
+      ad_group_id: The ad group ID (digits only).
+      targeting_dimension: One of: AUDIENCE, KEYWORD, TOPIC,
+          PLACEMENT, GENDER, AGE_RANGE, PARENTAL_STATUS,
+          INCOME_RANGE.
+      bid_only: True for Observation, False for Targeting.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the updated ad group's resource_name.
+  """
+  client = get_ads_client()
+  set_login_customer_id(client, login_customer_id)
+  service = client.get_service("AdGroupService")
+
+  # Writing this field replaces the whole repeated set, so merge with
+  # what is already there rather than dropping other dimensions.
+  merged = merge_target_restrictions(
+      client, customer_id, "ad_group", ad_group_id,
+      targeting_dimension, bid_only,
+  )
+
+  op = client.get_type("AdGroupOperation")
+  ag = op.update
+  ag.resource_name = service.ad_group_path(customer_id, ad_group_id)
+  ag.targeting_setting.target_restrictions.extend(merged)
+  op.update_mask.paths.append("targeting_setting.target_restrictions")
+
+  resource_names = execute_mutation(
+      client, "AdGroupService", "mutate_ad_groups",
+      customer_id, [op], login_customer_id,
+  )
+  return {
+      "resource_name": resource_names[0],
+      "targeting_dimension": targeting_dimension,
+      "mode": "Observation" if bid_only else "Targeting",
+  }
+
+
+@mcp.tool()
+def update_ad_group_optimized_targeting(
+    customer_id: str,
+    ad_group_id: str,
+    enabled: bool,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Turns optimized targeting on or off for an ad group.
+
+  Display and Demand Gen ad groups expand beyond your chosen audience
+  by default. That expansion is the usual mechanism behind spend
+  landing on inventory you never selected. Set `enabled=False` to
+  hold delivery to the audiences you actually picked.
+
+  Read current state with:
+    SELECT ad_group.id, ad_group.name,
+           ad_group.optimized_targeting_enabled
+    FROM ad_group WHERE ad_group.status != 'REMOVED'
+
+  Args:
+      customer_id: The customer ID (digits only).
+      ad_group_id: The ad group ID (digits only).
+      enabled: True to allow expansion, False to restrict delivery
+          to the selected audiences.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the updated ad group's resource_name.
+  """
+  client = get_ads_client()
+  service = client.get_service("AdGroupService")
+  op = client.get_type("AdGroupOperation")
+  ag = op.update
+  ag.resource_name = service.ad_group_path(customer_id, ad_group_id)
+  ag.optimized_targeting_enabled = enabled
+  op.update_mask.paths.append("optimized_targeting_enabled")
+
+  resource_names = execute_mutation(
+      client, "AdGroupService", "mutate_ad_groups",
+      customer_id, [op], login_customer_id,
+  )
+  return {
+      "resource_name": resource_names[0],
+      "optimized_targeting_enabled": enabled,
+  }

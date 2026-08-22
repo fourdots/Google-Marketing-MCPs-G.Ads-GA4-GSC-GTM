@@ -14,6 +14,9 @@
 
 """This module contains tools for interacting with the Google Ads API."""
 
+import base64
+from collections.abc import MutableMapping
+from collections.abc import MutableSequence
 import os
 from typing import Any
 
@@ -97,11 +100,29 @@ def preprocess_gaql(query: str) -> str:
 
 
 def format_value(value: Any) -> Any:
-  """Formats a value from a Google Ads API response."""
+  """Formats a value from a Google Ads API response.
+
+  Handles singular messages and enums, plus repeated and map fields.
+  Repeated fields arrive as proto `Repeated` / `RepeatedComposite`
+  wrappers and map fields as `MapComposite`. None of those are JSON
+  serializable, so they are unwrapped recursively -- otherwise the
+  tool returns an object FastMCP cannot serialize and the call fails
+  with "outputSchema defined but no structured output returned".
+
+  Ordering matters: messages are checked first (they are not
+  sequences), and bytes/bytearray before the sequence branch so binary
+  fields are base64-encoded rather than iterated into a list of ints.
+  """
   if isinstance(value, proto.Message):
     return_value = proto.Message.to_dict(value)
   elif isinstance(value, proto.Enum):
     return_value = value.name
+  elif isinstance(value, (bytes, bytearray)):
+    return_value = base64.b64encode(bytes(value)).decode("ascii")
+  elif isinstance(value, MutableMapping):
+    return_value = {k: format_value(v) for k, v in value.items()}
+  elif isinstance(value, MutableSequence):
+    return_value = [format_value(v) for v in value]
   else:
     return_value = value
 

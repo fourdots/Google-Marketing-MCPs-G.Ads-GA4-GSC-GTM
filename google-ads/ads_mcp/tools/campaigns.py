@@ -20,6 +20,7 @@ from ads_mcp.coordinator import mcp_server as mcp
 from ads_mcp.tools.api import get_ads_client
 from ads_mcp.tools._helpers import (
     execute_mutation,
+    merge_target_restrictions,
     set_login_customer_id,
     validate_text_length,
 )
@@ -768,4 +769,225 @@ def update_campaign_ad_schedule(
   return {
       "schedules_added": len(resource_names),
       "resource_names": resource_names,
+  }
+
+
+@mcp.tool()
+def add_campaign_negative_placements(
+    customer_id: str,
+    campaign_resource_name: str,
+    placements: list[str] | None = None,
+    mobile_app_ids: list[str] | None = None,
+    mobile_app_category_ids: list[int] | None = None,
+    youtube_channel_ids: list[str] | None = None,
+    youtube_video_ids: list[str] | None = None,
+    content_labels: list[str] | None = None,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Excludes placements, apps or content types from a campaign.
+
+  The negative keyword tools cover keywords only; this is how you
+  exclude an actual placement. Use it to cut Display spend going to
+  junk inventory -- made-for-advertising domains, quiz farms, app
+  inventory you never intended to buy.
+
+  To find what a campaign is actually spending on:
+    SELECT detail_placement_view.display_name,
+           detail_placement_view.placement,
+           detail_placement_view.placement_type,
+           metrics.cost_micros, metrics.impressions, metrics.clicks
+    FROM detail_placement_view
+    WHERE campaign.id = {campaign_id}
+      AND segments.date DURING LAST_30_DAYS
+    ORDER BY metrics.cost_micros DESC
+
+  For an exclusion set you want on every campaign, build it once with
+  `create_placement_exclusion_list` instead of repeating this call.
+
+  Args:
+      customer_id: The customer ID (digits only).
+      campaign_resource_name: Full resource name of the campaign
+          (e.g. "customers/123/campaigns/456").
+      placements: Website URLs or domains to exclude
+          (e.g. "example.com", "example.com/section").
+      mobile_app_ids: App IDs to exclude. Format is the store prefix
+          plus the store ID, e.g. "1-234567890" for iOS or
+          "2-com.example.app" for Android.
+      mobile_app_category_ids: App category constant IDs. 69500 is
+          the "all apps" category -- the single exclusion that
+          removes app inventory wholesale.
+      youtube_channel_ids: YouTube channel IDs to exclude.
+      youtube_video_ids: YouTube video IDs to exclude.
+      content_labels: Content categories to exclude. Common values:
+          SEXUALLY_SUGGESTIVE, BELOW_THE_FOLD, PARKED_DOMAIN,
+          JUVENILE, PROFANITY, TRAGEDY, VIDEO, EMBEDDED_VIDEO,
+          LIVE_STREAMING_VIDEO, SOCIAL_ISSUES.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with count of exclusions added and their resource_names.
+  """
+  if not any((
+      placements, mobile_app_ids, mobile_app_category_ids,
+      youtube_channel_ids, youtube_video_ids, content_labels,
+  )):
+    raise ValueError(
+        "At least one of placements, mobile_app_ids, "
+        "mobile_app_category_ids, youtube_channel_ids, "
+        "youtube_video_ids or content_labels must be provided."
+    )
+
+  client = get_ads_client()
+  operations = []
+
+  def _new_negative():
+    op = client.get_type("CampaignCriterionOperation")
+    op.create.campaign = campaign_resource_name
+    op.create.negative = True
+    operations.append(op)
+    return op.create
+
+  for url in placements or []:
+    _new_negative().placement.url = url
+  for app_id in mobile_app_ids or []:
+    _new_negative().mobile_application.app_id = app_id
+  for category_id in mobile_app_category_ids or []:
+    cr = _new_negative()
+    cr.mobile_app_category.mobile_app_category_constant = (
+        f"mobileAppCategoryConstants/{category_id}"
+    )
+  for channel_id in youtube_channel_ids or []:
+    _new_negative().youtube_channel.channel_id = channel_id
+  for video_id in youtube_video_ids or []:
+    _new_negative().youtube_video.video_id = video_id
+  for label in content_labels or []:
+    cr = _new_negative()
+    cr.content_label.type_ = getattr(
+        client.enums.ContentLabelTypeEnum, label,
+    )
+
+  resource_names = execute_mutation(
+      client, "CampaignCriterionService",
+      "mutate_campaign_criteria",
+      customer_id, operations, login_customer_id,
+  )
+  return {
+      "exclusions_added": len(resource_names),
+      "resource_names": resource_names,
+  }
+
+
+@mcp.tool()
+def set_campaign_audience(
+    customer_id: str,
+    campaign_resource_name: str,
+    user_list_id: str,
+    exclude: bool = False,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Targets or excludes a user list (audience) on a campaign.
+
+  The campaign-level counterpart to `set_ad_group_audience`, and the
+  normal shape for Search observation and Display remarketing.
+
+  IMPORTANT: whether a positive attachment observes or restricts is
+  NOT set here -- it is decided by the campaign's targeting setting
+  for the AUDIENCE dimension. Check it first with
+  `update_campaign_targeting_setting`'s read query, or you may
+  silently throttle delivery on an otherwise healthy campaign.
+
+  Find user lists with `list_user_lists`.
+
+  Args:
+      customer_id: The customer ID (digits only).
+      campaign_resource_name: Full resource name of the campaign
+          (e.g. "customers/123/campaigns/456").
+      user_list_id: The user list ID (digits only).
+      exclude: If True, excludes the audience instead of targeting.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the created criterion's resource_name.
+  """
+  client = get_ads_client()
+  op = client.get_type("CampaignCriterionOperation")
+  cr = op.create
+  cr.campaign = campaign_resource_name
+  if exclude:
+    cr.negative = True
+  cr.user_list.user_list = (
+      client.get_service("UserListService")
+      .user_list_path(customer_id, user_list_id)
+  )
+  resource_names = execute_mutation(
+      client, "CampaignCriterionService",
+      "mutate_campaign_criteria",
+      customer_id, [op], login_customer_id,
+  )
+  return {"resource_name": resource_names[0]}
+
+
+@mcp.tool()
+def update_campaign_targeting_setting(
+    customer_id: str,
+    campaign_id: str,
+    targeting_dimension: str,
+    bid_only: bool,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Flips a targeting dimension between Observation and Targeting.
+
+  `bid_only=True` is Observation: the audience (or other dimension)
+  only adjusts bids and does NOT restrict who sees the ads.
+  `bid_only=False` is Targeting: delivery is restricted to that
+  dimension.
+
+  Attaching an audience in Targeting mode by mistake is a classic
+  silent throttle -- the campaign stays ENABLED and simply stops
+  reaching most of its audience.
+
+  Read current state with:
+    SELECT campaign.id, campaign.name,
+           campaign.targeting_setting.target_restrictions
+    FROM campaign WHERE campaign.status != 'REMOVED'
+
+  Args:
+      customer_id: The customer ID (digits only).
+      campaign_id: The campaign ID (digits only).
+      targeting_dimension: One of: AUDIENCE, KEYWORD, TOPIC,
+          PLACEMENT, GENDER, AGE_RANGE, PARENTAL_STATUS,
+          INCOME_RANGE.
+      bid_only: True for Observation, False for Targeting.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the updated campaign's resource_name.
+  """
+  client = get_ads_client()
+  set_login_customer_id(client, login_customer_id)
+  service = client.get_service("CampaignService")
+
+  # Writing this field replaces the whole repeated set, so merge with
+  # what is already there rather than dropping other dimensions.
+  merged = merge_target_restrictions(
+      client, customer_id, "campaign", campaign_id,
+      targeting_dimension, bid_only,
+  )
+
+  op = client.get_type("CampaignOperation")
+  campaign = op.update
+  campaign.resource_name = service.campaign_path(
+      customer_id, campaign_id,
+  )
+  campaign.targeting_setting.target_restrictions.extend(merged)
+  op.update_mask.paths.append("targeting_setting.target_restrictions")
+
+  resource_names = execute_mutation(
+      client, "CampaignService", "mutate_campaigns",
+      customer_id, [op], login_customer_id,
+  )
+  return {
+      "resource_name": resource_names[0],
+      "targeting_dimension": targeting_dimension,
+      "mode": "Observation" if bid_only else "Targeting",
   }

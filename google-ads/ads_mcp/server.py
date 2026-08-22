@@ -22,12 +22,15 @@ from ads_mcp.tools import ad_groups
 from ads_mcp.tools import ads
 from ads_mcp.tools import api
 from ads_mcp.tools import assets
+from ads_mcp.tools import audiences
 from ads_mcp.tools import campaigns
 from ads_mcp.tools import conversions
 from ads_mcp.tools import docs
 from ads_mcp.tools import keywords
 from ads_mcp.tools import labels
+from ads_mcp.tools import lifecycle_goals
 from ads_mcp.tools import research
+from ads_mcp.tools import shared_sets
 
 import dotenv
 from fastmcp.server.auth.providers.google import GoogleProvider
@@ -37,7 +40,10 @@ from fastmcp.server.auth.providers.google import GoogleTokenVerifier
 dotenv.load_dotenv()
 
 
-tools = [ad_groups, ads, api, assets, campaigns, conversions, docs, keywords, labels, research]
+tools = [
+    ad_groups, ads, api, assets, audiences, campaigns, conversions, docs,
+    keywords, labels, lifecycle_goals, research, shared_sets,
+]
 
 if os.getenv("USE_GOOGLE_OAUTH_ACCESS_TOKEN"):
   mcp_server.auth = GoogleTokenVerifier()

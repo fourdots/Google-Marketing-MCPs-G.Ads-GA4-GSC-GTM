@@ -293,3 +293,261 @@ def list_conversion_actions(
     return output
   except GoogleAdsException as e:
     raise RuntimeError(format_google_ads_error(e)) from e
+
+
+@mcp.tool()
+def update_campaign_conversion_goal(
+    customer_id: str,
+    campaign_id: str,
+    category: str,
+    origin: str,
+    biddable: bool,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Sets whether one campaign bids on a conversion goal.
+
+  `update_conversion_action`'s `primary_for_goal` is account-wide.
+  This is the per-campaign override, which is what you need to say
+  "this campaign bids on SIGNUP only" while the rest of the account
+  keeps its own goals.
+
+  A goal is identified by the (category, origin) pair, not by a
+  conversion action ID -- all conversion actions sharing that pair
+  move together.
+
+  Read current state with:
+    SELECT campaign.id, campaign.name,
+           campaign_conversion_goal.category,
+           campaign_conversion_goal.origin,
+           campaign_conversion_goal.biddable
+    FROM campaign_conversion_goal
+    WHERE campaign.id = {campaign_id}
+
+  Args:
+      customer_id: The customer ID (digits only).
+      campaign_id: The campaign ID (digits only).
+      category: Conversion category. Common values: DEFAULT,
+          PAGE_VIEW, PURCHASE, SIGNUP, DOWNLOAD, ADD_TO_CART,
+          BEGIN_CHECKOUT, SUBSCRIBE_PAID, PHONE_CALL_LEAD,
+          IMPORTED_LEAD.
+      origin: Conversion origin. One of: WEBSITE, GOOGLE_HOSTED,
+          APP, CALL_FROM_ADS, STORE, YOUTUBE_HOSTED.
+      biddable: True to bid on this goal, False to stop bidding.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the updated goal's resource_name.
+  """
+  client = get_ads_client()
+  service = client.get_service("CampaignConversionGoalService")
+  op = client.get_type("CampaignConversionGoalOperation")
+  goal = op.update
+  goal.resource_name = service.campaign_conversion_goal_path(
+      customer_id, campaign_id, category, origin,
+  )
+  goal.biddable = biddable
+  op.update_mask.paths.append("biddable")
+
+  resource_names = execute_mutation(
+      client, "CampaignConversionGoalService",
+      "mutate_campaign_conversion_goals",
+      customer_id, [op], login_customer_id,
+  )
+  return {
+      "resource_name": resource_names[0],
+      "category": category,
+      "origin": origin,
+      "biddable": biddable,
+  }
+
+
+@mcp.tool()
+def create_conversion_value_rule(
+    customer_id: str,
+    operation: str,
+    value: float,
+    user_list_ids: list[str] | None = None,
+    device_types: list[str] | None = None,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Creates a rule that adjusts conversion value by condition.
+
+  The main legitimate use of a small high-value audience: rather than
+  targeting a list too small to serve, multiply reported conversion
+  value when the converter is on it, so Smart Bidding leans toward
+  that kind of user.
+
+  A rule does NOTHING on its own. It must be added to a conversion
+  value rule set -- pass the returned resource_name to
+  `create_conversion_value_rule_set`.
+
+  Args:
+      customer_id: The customer ID (digits only).
+      operation: How to apply `value`. One of: MULTIPLY, ADD, SET.
+      value: The multiplier (for MULTIPLY, e.g. 1.5) or the amount
+          in account currency (for ADD / SET).
+      user_list_ids: User list IDs the rule applies to. Creates an
+          AUDIENCE-dimension rule.
+      device_types: Device types the rule applies to. One or more
+          of: MOBILE, DESKTOP, TABLET. Creates a DEVICE-dimension
+          rule.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the created rule's resource_name and dimension.
+  """
+  if not user_list_ids and not device_types:
+    raise ValueError(
+        "At least one of user_list_ids or device_types must be "
+        "provided."
+    )
+  if user_list_ids and device_types:
+    raise ValueError(
+        "Provide either user_list_ids or device_types, not both. "
+        "A rule carries a single dimension; use one rule per "
+        "condition and combine them in a rule set."
+    )
+
+  client = get_ads_client()
+  op = client.get_type("ConversionValueRuleOperation")
+  rule = op.create
+  rule.action.operation = getattr(
+      client.enums.ValueRuleOperationEnum, operation,
+  )
+  rule.action.value = value
+
+  if user_list_ids:
+    user_list_service = client.get_service("UserListService")
+    dimension = "AUDIENCE"
+    for user_list_id in user_list_ids:
+      rule.audience_condition.user_lists.append(
+          user_list_service.user_list_path(customer_id, user_list_id)
+      )
+  else:
+    dimension = "DEVICE"
+    for device_type in device_types:
+      rule.device_condition.device_types.append(
+          getattr(client.enums.ValueRuleDeviceTypeEnum, device_type)
+      )
+
+  resource_names = execute_mutation(
+      client, "ConversionValueRuleService",
+      "mutate_conversion_value_rules",
+      customer_id, [op], login_customer_id,
+  )
+  return {
+      "resource_name": resource_names[0],
+      "dimension": dimension,
+      "note": (
+          "Not active yet. Add it to a rule set with "
+          "create_conversion_value_rule_set."
+      ),
+  }
+
+
+@mcp.tool()
+def create_conversion_value_rule_set(
+    customer_id: str,
+    conversion_value_rule_resource_names: list[str],
+    dimensions: list[str],
+    campaign_id: str | None = None,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Activates conversion value rules by grouping them into a set.
+
+  Rules only take effect through a set. Attach the set to the whole
+  account (default) or to one campaign.
+
+  Args:
+      customer_id: The customer ID (digits only).
+      conversion_value_rule_resource_names: Rules to include, from
+          `create_conversion_value_rule`. Order matters: the first
+          matching rule in the list wins.
+      dimensions: Dimensions the rules in this set condition on.
+          One or more of: AUDIENCE, DEVICE, GEO_LOCATION,
+          NO_CONDITION. Must cover the rules you included.
+      campaign_id: If given, attaches the set to that campaign only.
+          Otherwise the set applies account-wide.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the created rule set's resource_name.
+  """
+  if not conversion_value_rule_resource_names:
+    raise ValueError(
+        "conversion_value_rule_resource_names must not be empty."
+    )
+  if not dimensions:
+    raise ValueError("dimensions must not be empty.")
+
+  client = get_ads_client()
+  op = client.get_type("ConversionValueRuleSetOperation")
+  rule_set = op.create
+  rule_set.conversion_value_rules.extend(
+      conversion_value_rule_resource_names
+  )
+  for dimension in dimensions:
+    rule_set.dimensions.append(
+        getattr(client.enums.ValueRuleSetDimensionEnum, dimension)
+    )
+  if campaign_id:
+    rule_set.attachment_type = (
+        client.enums.ValueRuleSetAttachmentTypeEnum.CAMPAIGN
+    )
+    rule_set.campaign = (
+        client.get_service("CampaignService")
+        .campaign_path(customer_id, campaign_id)
+    )
+  else:
+    rule_set.attachment_type = (
+        client.enums.ValueRuleSetAttachmentTypeEnum.CUSTOMER
+    )
+
+  resource_names = execute_mutation(
+      client, "ConversionValueRuleSetService",
+      "mutate_conversion_value_rule_sets",
+      customer_id, [op], login_customer_id,
+  )
+  return {
+      "resource_name": resource_names[0],
+      "attached_to": f"campaign {campaign_id}" if campaign_id
+                     else "account",
+  }
+
+
+@mcp.tool()
+def update_conversion_value_rule_status(
+    customer_id: str,
+    conversion_value_rule_id: str,
+    status: str,
+    login_customer_id: str | None = None,
+) -> dict[str, Any]:
+  """Pauses, enables or removes a conversion value rule.
+
+  Args:
+      customer_id: The customer ID (digits only).
+      conversion_value_rule_id: The rule ID (digits only).
+      status: One of: ENABLED, PAUSED, REMOVED.
+      login_customer_id: Optional MCC account ID (digits only).
+
+  Returns:
+      Dict with the updated rule's resource_name.
+  """
+  client = get_ads_client()
+  service = client.get_service("ConversionValueRuleService")
+  op = client.get_type("ConversionValueRuleOperation")
+  rule = op.update
+  rule.resource_name = service.conversion_value_rule_path(
+      customer_id, conversion_value_rule_id,
+  )
+  rule.status = getattr(
+      client.enums.ConversionValueRuleStatusEnum, status,
+  )
+  op.update_mask.paths.append("status")
+
+  resource_names = execute_mutation(
+      client, "ConversionValueRuleService",
+      "mutate_conversion_value_rules",
+      customer_id, [op], login_customer_id,
+  )
+  return {"resource_name": resource_names[0], "status": status}

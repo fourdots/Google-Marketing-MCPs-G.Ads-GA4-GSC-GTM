@@ -1,6 +1,6 @@
 # Google Marketing MCPs — Complete Toolkit
 
-**146 tools across 4 MCP servers. One Google Cloud project. One OAuth setup. Full programmatic control over Google Ads, GA4, Search Console, and Tag Manager.**
+**165 tools across 4 MCP servers. One Google Cloud project. One OAuth setup. Full programmatic control over Google Ads, GA4, Search Console, and Tag Manager.**
 
 No more clicking through UIs. No more writing one-off scripts. Tell your AI what you want done, and it does it.
 
@@ -17,11 +17,11 @@ No more clicking through UIs. No more writing one-off scripts. Tell your AI what
 
 | MCP | Tools | What you control |
 |-----|-------|-----------------|
-| **[Google Ads](#google-ads-mcp)** | 53 | Campaigns, ad groups, ads, keywords, budgets, bidding, extensions, conversion actions, labels |
+| **[Google Ads](#google-ads-mcp)** | 72 | Campaigns, ad groups, ads, keywords, budgets, bidding, extensions, conversion actions, labels |
 | **[GA4](#ga4-mcp)** | 44 | Reports, key events (conversions), audiences, custom dimensions/metrics, event rules, data streams, enhanced measurement, Google Ads links, property settings |
 | **[Search Console](#search-console-mcp)** | 21 | Search analytics, URL inspection, indexing requests, PageSpeed testing, sitemap management |
 | **[Tag Manager](#tag-manager-mcp)** | 28 | Tags, triggers, variables, built-in variables, workspaces, versions, publishing — web and server-side containers |
-| **Total** | **146** | |
+| **Total** | **165** | |
 
 ---
 
@@ -263,7 +263,7 @@ If any fail, it's almost always an auth issue. Check:
 
 ## Google Ads MCP
 
-53 tools for full campaign management. Fork of [Google's official MCP](https://github.com/google-marketing-solutions/google_ads_mcp) (originally 4 read-only tools).
+72 tools (7 read, 65 write) for full campaign management — see [TOOLS_REFERENCE.md](google-ads/TOOLS_REFERENCE.md) for the current, complete list; the collapsed list below reflects the earlier 53-tool build. Fork of [Google's official MCP](https://github.com/google-marketing-solutions/google_ads_mcp) (originally 4 read-only tools).
 
 <details>
 <summary><strong>All 53 tools</strong></summary>

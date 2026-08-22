@@ -1,6 +1,6 @@
 # Google Ads MCP — Tools Reference
 
-41 tools. 4 read, 37 write. All tools require `customer_id` (digits only). Write tools optionally accept `login_customer_id` for MCC access.
+72 tools. 7 read, 65 write. All tools require `customer_id` (digits only). Write tools optionally accept `login_customer_id` for MCC access.
 
 ---
 
@@ -73,7 +73,7 @@ Returns GAQL grammar reference and reporting view documentation.
 
 ---
 
-## CAMPAIGN Tools (7)
+## CAMPAIGN Tools (16)
 
 ### create_campaign_budget
 ```
@@ -131,7 +131,91 @@ Adds criteria. Does not remove existing ones.
 
 ---
 
-## AD GROUP Tools (4)
+### remove_campaign_targeting
+```
+remove_campaign_targeting(customer_id, campaign_criterion_resource_name)
+```
+Find criterion resource names first:
+```sql
+SELECT campaign_criterion.resource_name,
+       campaign_criterion.location.geo_target_constant,
+       campaign_criterion.language.language_constant
+FROM campaign_criterion WHERE campaign.id = {campaign_id}
+```
+
+### update_campaign_budget_assignment
+```
+update_campaign_budget_assignment(customer_id, campaign_id, budget_resource_name)
+```
+Reassigns which budget a campaign uses — e.g. detaching from a portfolio budget.
+
+### update_campaign_url_options
+```
+update_campaign_url_options(customer_id, campaign_id,
+    final_url_suffix=None,     # "utm_source=google&utm_medium=cpc"
+    custom_parameters=None)    # [{"key": "src", "value": "gads"}]
+```
+
+### update_campaign_settings
+```
+update_campaign_settings(customer_id, campaign_id,
+    positive_geo_target_type=None,  # PRESENCE | PRESENCE_OR_INTEREST
+    negative_geo_target_type=None,  # PRESENCE | PRESENCE_OR_INTEREST
+    ad_rotation=None,               # OPTIMIZE | ROTATE_FOREVER
+    start_date=None, end_date=None) # "YYYY-MM-DD"
+```
+Only provided fields are updated.
+
+### update_campaign_devices
+```
+update_campaign_devices(customer_id, campaign_id,
+    devices)   # {"MOBILE": -100, "DESKTOP": 20, "TABLET": 0}
+```
+Percentages. -100 excludes the device entirely; 20 means +20% bid.
+
+### update_campaign_ad_schedule
+```
+update_campaign_ad_schedule(customer_id, campaign_resource_name,
+    schedules)  # [{"day": "MONDAY", "start_hour": 9, "end_hour": 17}, ...]
+```
+Optional per-entry `start_minute` / `end_minute`: ZERO | FIFTEEN | THIRTY | FORTY_FIVE.
+
+### add_campaign_negative_placements
+```
+add_campaign_negative_placements(customer_id, campaign_resource_name,
+    placements=None,              # ["quizfarm.example", "site.example/section"]
+    mobile_app_ids=None,          # ["1-234567890", "2-com.example.app"]
+    mobile_app_category_ids=None, # [69500] = all apps
+    youtube_channel_ids=None, youtube_video_ids=None,
+    content_labels=None)          # PARKED_DOMAIN | BELOW_THE_FOLD | JUVENILE |
+                                  # PROFANITY | TRAGEDY | VIDEO | SOCIAL_ISSUES ...
+```
+The negative-keyword tools cover keywords only; this excludes actual placements.
+For a set you want on every campaign, use `create_placement_exclusion_list`.
+
+### set_campaign_audience
+```
+set_campaign_audience(customer_id, campaign_resource_name, user_list_id,
+    exclude=False)
+```
+Campaign-level counterpart to `set_ad_group_audience`. Whether a positive
+attachment observes or restricts is decided by the campaign's targeting setting
+for AUDIENCE — check it before attaching.
+
+### update_campaign_targeting_setting
+```
+update_campaign_targeting_setting(customer_id, campaign_id,
+    targeting_dimension,  # AUDIENCE | KEYWORD | TOPIC | PLACEMENT | GENDER |
+                          # AGE_RANGE | PARENTAL_STATUS | INCOME_RANGE
+    bid_only)             # True = Observation, False = Targeting
+```
+Observation adjusts bids only. Targeting restricts delivery — an audience left
+in Targeting mode by mistake leaves the campaign ENABLED but barely serving.
+Reads the current restrictions and merges, so other dimensions are preserved.
+
+---
+
+## AD GROUP Tools (6)
 
 ### create_ad_group
 ```
@@ -159,6 +243,26 @@ set_ad_group_audience(customer_id, ad_group_resource_name, user_list_id,
     exclude=False)  # True to exclude instead of target
 ```
 Query user lists with `execute_gaql` first (see query above).
+
+---
+
+### update_ad_group_targeting_setting
+```
+update_ad_group_targeting_setting(customer_id, ad_group_id,
+    targeting_dimension,  # AUDIENCE | KEYWORD | TOPIC | PLACEMENT | GENDER |
+                          # AGE_RANGE | PARENTAL_STATUS | INCOME_RANGE
+    bid_only)             # True = Observation, False = Targeting
+```
+Ad-group counterpart to `update_campaign_targeting_setting`. Other dimensions
+already configured are preserved.
+
+### update_ad_group_optimized_targeting
+```
+update_ad_group_optimized_targeting(customer_id, ad_group_id, enabled)
+```
+Display and Demand Gen ad groups expand past your chosen audience by default.
+`enabled=False` holds delivery to the audiences you actually picked — the usual
+mechanism behind spend landing on inventory you never selected.
 
 ---
 
@@ -209,7 +313,7 @@ remove_ad(customer_id, ad_group_id, ad_id)
 
 ---
 
-## KEYWORD Tools (7)
+## KEYWORD Tools (11)
 
 ### add_keywords
 ```
@@ -254,6 +358,26 @@ add_to_negative_keyword_list(customer_id, shared_set_resource_name,
 # Step 3: Attach to campaigns
 attach_negative_keyword_list(customer_id, shared_set_id,
     campaign_ids=["23567879479", "23556799572"])
+```
+
+---
+
+### Remove negatives / inspect shared sets
+```
+remove_negative_keyword_from_campaign(customer_id, campaign_criterion_resource_name)
+remove_negative_keyword_from_list(customer_id, shared_criterion_resource_name)
+list_shared_sets(customer_id)
+```
+`list_shared_sets` returns id, name, type, status and member_count for every
+shared set — negative keyword AND negative placement lists. Find criterion
+resource names to remove with:
+```sql
+SELECT campaign_criterion.resource_name, campaign_criterion.keyword.text
+FROM campaign_criterion
+WHERE campaign.id = {campaign_id} AND campaign_criterion.negative = TRUE
+
+SELECT shared_criterion.resource_name, shared_criterion.keyword.text
+FROM shared_criterion WHERE shared_set.id = {shared_set_id}
 ```
 
 ---
@@ -303,7 +427,7 @@ remove_asset_link(customer_id, asset_link_resource_name,
 
 ---
 
-## CONVERSION Tools (3)
+## CONVERSION Tools (7)
 
 ### create_conversion_action
 ```
@@ -341,6 +465,139 @@ Returns all conversion actions with id, name, type, category, status, primary_fo
 
 ---
 
+### update_campaign_conversion_goal
+```
+update_campaign_conversion_goal(customer_id, campaign_id,
+    category,   # SIGNUP | PURCHASE | PAGE_VIEW | DOWNLOAD | ADD_TO_CART |
+                # BEGIN_CHECKOUT | SUBSCRIBE_PAID | PHONE_CALL_LEAD | IMPORTED_LEAD | DEFAULT
+    origin,     # WEBSITE | GOOGLE_HOSTED | APP | CALL_FROM_ADS | STORE | YOUTUBE_HOSTED
+    biddable)   # True = this campaign bids on the goal
+```
+`update_conversion_action(primary_for_goal=...)` is account-wide. This is the
+per-campaign override. A goal is keyed by (category, origin), not by conversion
+action ID — every action sharing that pair moves together.
+
+### create_conversion_value_rule
+```
+create_conversion_value_rule(customer_id,
+    operation,            # MULTIPLY | ADD | SET
+    value,                # 1.5 for MULTIPLY; currency amount for ADD/SET
+    user_list_ids=None,   # AUDIENCE-dimension rule
+    device_types=None)    # DEVICE-dimension rule (MOBILE|DESKTOP|TABLET)
+```
+Pass one dimension, not both. A rule does NOTHING until it is in a rule set.
+
+### create_conversion_value_rule_set
+```
+create_conversion_value_rule_set(customer_id,
+    conversion_value_rule_resource_names,  # order matters, first match wins
+    dimensions,                            # AUDIENCE | DEVICE | GEO_LOCATION | NO_CONDITION
+    campaign_id=None)                      # None = account-wide
+```
+
+### update_conversion_value_rule_status
+```
+update_conversion_value_rule_status(customer_id, conversion_value_rule_id,
+    status)   # ENABLED | PAUSED | REMOVED
+```
+
+---
+
+## AUDIENCE / USER LIST Tools (5)
+
+### list_user_lists
+```
+list_user_lists(customer_id)
+```
+Returns size, match eligibility and the customer-type label per list. Runs two
+queries and joins them — `user_list_customer_type` cannot be selected alongside
+`user_list` in one GAQL statement.
+
+### set_user_list_customer_type / remove_user_list_customer_type
+```
+set_user_list_customer_type(customer_id, user_list_id, customer_type_category)
+remove_user_list_customer_type(customer_id, user_list_id, customer_type_category)
+```
+Categories: ALL_CUSTOMERS | PURCHASERS | HIGH_VALUE_CUSTOMERS |
+DISENGAGED_CUSTOMERS | QUALIFIED_LEADS | CONVERTED_LEADS | PAID_SUBSCRIBERS |
+LOYALTY_SIGN_UPS | CART_ABANDONERS | LOYALTY_TIER_1/2/3_MEMBERS
+
+There is no update operation — remove from the old list, then set on the new one.
+These labels also define which lists count as "existing customers" for
+acquisition bidding. `CustomerLifecycleGoal.lifecycle_goal_customer_definition_settings`
+was removed from the API; this service replaced it.
+
+### create_crm_user_list / update_user_list
+```
+create_crm_user_list(customer_id, name, description=None,
+    membership_life_span=10000,     # 10000 = no expiry (Customer Match only)
+    upload_key_type="CONTACT_INFO") # CONTACT_INFO | CRM_ID | MOBILE_ADVERTISING_ID
+
+update_user_list(customer_id, user_list_id, name=None, description=None,
+    membership_life_span=None,
+    membership_status=None)         # OPEN | CLOSED
+```
+Creates the container only; members go in via the Data Manager API. Only the
+arguments you pass are changed.
+
+---
+
+## CUSTOMER ACQUISITION Tools (3)
+
+### configure_campaign_lifecycle_goal
+```
+configure_campaign_lifecycle_goal(customer_id, campaign_id,
+    optimization_mode,          # TARGET_ALL_EQUALLY (default, no-op)
+                                # BID_HIGHER_FOR_NEW_CUSTOMER
+                                # TARGET_NEW_CUSTOMER
+    value=None, high_lifetime_value=None)
+```
+Note the SINGULAR "CUSTOMER" in the enum members.
+
+Preconditions (the API rejects the call otherwise, verified live):
+1. A user list must carry an existing-customer label, else
+   `CUSTOMER_ACQUISITION_MISSING_EXISTING_CUSTOMER_DEFINITION`.
+2. `high_lifetime_value` requires a HIGH_VALUE_CUSTOMERS-labelled list, else
+   `CUSTOMER_ACQUISITION_MISSING_HIGH_VALUE_CUSTOMER_DEFINITION`.
+3. The campaign needs a conversion-value bidding strategy
+   (MAXIMIZE_CONVERSION_VALUE / TARGET_ROAS), else `INCOMPATIBLE_BIDDING_STRATEGY`.
+
+### configure_customer_lifecycle_goals
+```
+configure_customer_lifecycle_goals(customer_id, value, high_lifetime_value=None)
+```
+Account-level new-customer values. Inert on any campaign still on
+TARGET_ALL_EQUALLY.
+
+### get_campaign_lifecycle_goals
+```
+get_campaign_lifecycle_goals(customer_id)
+```
+Per-campaign settings with names resolved. GAQL rejects selecting
+`campaign_lifecycle_goal` alongside `campaign`
+(PROHIBITED_RESOURCE_TYPE_IN_SELECT_CLAUSE), so this issues both queries and
+joins. Campaigns with no row are reported as "TARGET_ALL_EQUALLY (default)".
+
+---
+
+## PLACEMENT EXCLUSION Tools (2)
+
+### create_placement_exclusion_list / add_to_placement_exclusion_list
+```
+create_placement_exclusion_list(customer_id, name)   → shared_set_rn
+
+add_to_placement_exclusion_list(customer_id, shared_set_resource_name,
+    placements=None,              # ["quizfarm.example", "site.example/section"]
+    mobile_app_ids=None,          # ["1-234567890", "2-com.example.app"]
+    mobile_app_category_ids=None, # [69500] = all apps
+    youtube_channel_ids=None,
+    youtube_video_ids=None)
+```
+Attach with `attach_negative_keyword_list` — despite the name it links ANY
+shared set type to a campaign. Same for `detach_negative_keyword_list`.
+
+---
+
 ## LABEL Tools (4)
 
 ```
@@ -352,6 +609,28 @@ apply_label_to_campaign(customer_id, campaign_id, label_id)
 apply_label_to_ad_group(customer_id, ad_group_id, label_id)
 apply_label_to_ad(customer_id, ad_group_id, ad_id, label_id)
 ```
+
+
+---
+
+## RESEARCH Tools (2)
+
+### get_keyword_ideas
+```
+get_keyword_ideas(customer_id,
+    seed_keywords=None,     # ["ai chat", "multi model ai"]
+    page_url=None,          # seed from a landing page instead
+    language_id=1000,       # 1000=English, 1003=Spanish, 1001=French
+    geo_target_ids=None)    # [2840]=US, [2826]=UK
+```
+Keyword Planner API. Pass seed_keywords, page_url, or both.
+
+### get_change_history
+```
+get_change_history(customer_id, days_back=7, resource_type=None, limit=50)
+```
+Account change log — who changed what, when. Useful for "this campaign stopped
+serving last Tuesday, what happened". Max 30 days back (API limit).
 
 ---
 
@@ -390,3 +669,43 @@ apply_label_to_ad(customer_id, ad_group_id, ad_id, label_id)
 2. add_to_negative_keyword_list(cid, shared_set_rn, [...500 keywords...])
 3. attach_negative_keyword_list(cid, shared_set_id, [campaign_id1, campaign_id2])
 ```
+
+### Exclude junk Display inventory across every campaign
+```
+1. execute_gaql on detail_placement_view → find the spend
+   SELECT detail_placement_view.display_name, detail_placement_view.placement,
+          metrics.cost_micros, metrics.clicks
+   FROM detail_placement_view
+   WHERE campaign.id = {id} AND segments.date DURING LAST_30_DAYS
+   ORDER BY metrics.cost_micros DESC
+2. create_placement_exclusion_list(cid, "MFA blocklist")        → shared_set_rn
+3. add_to_placement_exclusion_list(cid, shared_set_rn,
+       placements=[...], mobile_app_category_ids=[69500])
+4. attach_negative_keyword_list(cid, shared_set_id, [campaign_ids...])
+5. update_ad_group_optimized_targeting(cid, ag_id, enabled=False)
+```
+
+### Diagnose a campaign that is enabled but barely serving
+```
+1. execute_gaql:
+   SELECT campaign.id, campaign.name,
+          campaign.targeting_setting.target_restrictions
+   FROM campaign WHERE campaign.status = 'ENABLED'
+2. Any AUDIENCE restriction with bid_only=false is Targeting mode — it is
+   restricting delivery, not just adjusting bids.
+3. update_campaign_targeting_setting(cid, campaign_id, "AUDIENCE", bid_only=True)
+```
+Other dimensions already set on the entity are preserved — the tool reads the
+current set and merges, because writing target_restrictions replaces the whole
+repeated field.
+
+### Turn on customer acquisition bidding (order matters)
+```
+1. list_user_lists(cid)                                    → find the real lists
+2. set_user_list_customer_type(cid, list_id, "PURCHASERS")  → existing-customer definition
+   set_user_list_customer_type(cid, list_id2, "HIGH_VALUE_CUSTOMERS")
+3. configure_customer_lifecycle_goals(cid, value=..., high_lifetime_value=...)
+4. get_campaign_lifecycle_goals(cid)                        → see who is on the default no-op
+5. configure_campaign_lifecycle_goal(cid, campaign_id, "BID_HIGHER_FOR_NEW_CUSTOMER")
+```
+Step 2 before step 5, or the API rejects with MISSING_EXISTING_CUSTOMER_DEFINITION.
