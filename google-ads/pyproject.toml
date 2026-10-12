@@ -24,7 +24,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastmcp>=2.12.3,<3",
+    "fastmcp>=2.12.3,<4",
     "google-ads==31.4.0",
     "httpx[http2]>=0.28.1",
     "mcp>=1.14.1",
